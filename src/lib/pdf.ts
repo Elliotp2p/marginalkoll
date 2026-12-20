@@ -8,6 +8,7 @@ import { autoTable, type CellHookData, type UserOptions } from 'jspdf-autotable'
 import { companyResult, largestDeviations, STATUS_LABELS, THRESHOLDS, type Analysis, type ProjectStatus } from './analysis'
 import { formatHours, formatKr, formatPct, formatPts, pdfSafe } from './format'
 import type { ImportResult } from './importer'
+import { saveFile } from './download'
 import { buildObservations, buildRecommendations } from './insights'
 
 export interface ReportOptions {
@@ -505,7 +506,7 @@ function drawDeviationChart(doc: jsPDF, items: Analysis['projects'], top: number
 }
 
 /** Skapar och laddar ner rapporten. */
-export function downloadReport(analysis: Analysis, options: ReportOptions = {}): void {
+export function downloadReport(analysis: Analysis, options: ReportOptions = {}): Promise<void> {
   const doc = createReport(analysis, options)
-  doc.save(reportFileName(options.generatedAt))
+  return saveFile(reportFileName(options.generatedAt), doc.output('blob'))
 }

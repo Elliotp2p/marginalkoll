@@ -8,3 +8,12 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Finns bara när sidan visas som förhandsversion på claude.ai. */
+interface ClaudeDownloads {
+  save(request: { filename: string; data: Blob }): Promise<{ status: string }>
+}
+
+interface Window {
+  claude?: { use?: (name: string) => Promise<unknown> }
+}

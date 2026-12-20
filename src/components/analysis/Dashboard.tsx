@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { companyResult, largestCategoryOverrun, largestOverruns, STATUS_LABELS, THRESHOLDS, type Analysis } from '../../lib/analysis'
 import { formatAxisKr, formatHours, formatKr, formatPct, formatPts, pluralize } from '../../lib/format'
+import { DownloadDeclinedError } from '../../lib/download'
 import type { ImportResult } from '../../lib/importer'
 import { buildObservations, buildRecommendations } from '../../lib/insights'
 import { parseNumber } from '../../lib/numbers'
@@ -79,7 +80,7 @@ export function Dashboard({ analysis, result, fileName, isSample, onReset, onSho
     setPdfState('working')
     try {
       const { downloadReport } = await import('../../lib/pdf')
-      downloadReport(analysis, {
+      await downloadReport(analysis, {
         companyName: companyName.trim() || undefined,
         period: period.trim() || undefined,
         sourceFileName: fileName,
@@ -87,8 +88,8 @@ export function Dashboard({ analysis, result, fileName, isSample, onReset, onSho
         importStats: result.stats,
       })
       setPdfState('idle')
-    } catch {
-      setPdfState('error')
+    } catch (e) {
+      setPdfState(e instanceof DownloadDeclinedError ? 'idle' : 'error')
     }
   }
 

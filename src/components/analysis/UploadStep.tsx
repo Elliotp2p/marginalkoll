@@ -110,13 +110,13 @@ export function UploadStep({ onFile, onSample, error, loading }: Props) {
             </li>
           </ul>
           <div className="template-buttons">
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => downloadText(TEMPLATE_FILE_NAME, TEMPLATE_CSV)}>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void downloadText(TEMPLATE_FILE_NAME, TEMPLATE_CSV).catch(() => {})}>
               <Icon name="download" size={16} /> Enkel mall (CSV)
             </button>
             <button
               type="button"
               className="btn btn--ghost btn--sm"
-              onClick={() => downloadText(TEMPLATE_CATEGORIES_FILE_NAME, TEMPLATE_CATEGORIES_CSV)}
+              onClick={() => void downloadText(TEMPLATE_CATEGORIES_FILE_NAME, TEMPLATE_CATEGORIES_CSV).catch(() => {})}
             >
               <Icon name="download" size={16} /> Mall med kostnadsslag
             </button>

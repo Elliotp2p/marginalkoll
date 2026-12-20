@@ -12,7 +12,7 @@ const PLACEHOLDER_EMAIL = 'kontakt@marginalkoll.se'
 function contactEmailCheck(): Plugin {
   return {
     name: 'marginalkoll-contact-email',
-    apply: 'build',
+    apply: (_config, env) => env.command === 'build' && env.mode !== 'artifact',
     configResolved(config) {
       const env = loadEnv(config.mode, config.root, 'VITE_')
       const source = readFileSync(new URL('./src/config.ts', import.meta.url), 'utf8')
@@ -49,7 +49,8 @@ function contentSecurityPolicy(): Plugin {
   ].join('; ')
   return {
     name: 'marginalkoll-csp',
-    apply: 'build',
+    // Förhandsversionen på claude.ai har värdens egen säkerhetspolicy.
+    apply: (_config, env) => env.command === 'build' && env.mode !== 'artifact',
     transformIndexHtml(html) {
       return html.replace(
         '<meta charset="UTF-8" />',
@@ -59,14 +60,31 @@ function contentSecurityPolicy(): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), contentSecurityPolicy(), contactEmailCheck()],
+/** Sökbeskrivning för förhandsversionen på claude.ai. */
+function artifactMeta(): Plugin {
+  return {
+    name: 'marginalkoll-artifact-meta',
+    apply: (_config, env) => env.mode === 'artifact',
+    transformIndexHtml(html) {
+      return html.replace(
+        /(<title>[^<]*<\/title>)/,
+        '$1\n    <meta name="claude:search" content="Förhandsversion av Marginalkoll, en webbtjänst för bygg- och hantverksföretag. Ladda upp en CSV-fil med projekt och se budget mot utfall för kostnader, timmar och marginal i en dashboard med diagram, kostnadsslag och PDF-rapport. Ljus, saklig B2B-design." />',
+      )
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => ({
+  // Förhandsversionen laddas från en okänd sökväg, därför relativa adresser.
+  base: mode === 'artifact' ? './' : '/',
+  plugins: [react(), contentSecurityPolicy(), contactEmailCheck(), artifactMeta()],
   build: {
     sourcemap: false,
+    outDir: mode === 'artifact' ? 'dist-preview' : 'dist',
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
   },
-})
+}))

@@ -1,8 +1,25 @@
 /** Hjälpfunktioner för nedladdning av filer som skapas i webbläsaren. */
 
-export function downloadText(fileName: string, text: string, mime = 'text/csv;charset=utf-8') {
-  // BOM gör att Excel öppnar UTF-8-filen med rätt å, ä och ö.
-  const blob = new Blob(['\ufeff', text], { type: mime })
+export class DownloadDeclinedError extends Error {}
+
+/**
+ * Sparar en fil hos användaren. I förhandsversionen på claude.ai körs sidan i
+ * en sandlåda där vanliga nedladdningar blockeras; där används plattformens
+ * nedladdningsfunktion i stället (användaren bekräftar).
+ */
+export async function saveFile(fileName: string, blob: Blob): Promise<void> {
+  const host = window.claude
+  if (host && typeof host.use === 'function') {
+    const downloads = (await host.use('downloads')) as ClaudeDownloads | null
+    if (!downloads) throw new Error('Nedladdning är inte tillgänglig i den här vyn.')
+    try {
+      await downloads.save({ filename: fileName, data: blob })
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'declined') throw new DownloadDeclinedError()
+      throw e
+    }
+    return
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -11,6 +28,11 @@ export function downloadText(fileName: string, text: string, mime = 'text/csv;ch
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function downloadText(fileName: string, text: string, mime = 'text/csv;charset=utf-8'): Promise<void> {
+  // BOM gör att Excel öppnar UTF-8-filen med rätt å, ä och ö.
+  return saveFile(fileName, new Blob(['\ufeff', text], { type: mime }))
 }
 
 export const TEMPLATE_FILE_NAME = 'marginalkoll-mall.csv'

@@ -1,0 +1,282 @@
+/* ==========================================================================
+   Diagram (horisontella staplar i HTML/CSS)
+   Tunna staplar, 4 px rundning vid stapelns ände, hårfina rutlinjer.
+   ========================================================================== */
+
+.bar--budget {
+  background: var(--c-budget);
+}
+.bar--actual {
+  background: var(--c-actual);
+}
+.bar--over {
+  background: var(--c-over);
+}
+.bar--under {
+  background: var(--c-under);
+}
+
+.hbar {
+  margin: 18px 0 0;
+  --label-w: clamp(110px, 32%, 230px);
+  --value-w: 104px;
+  --gap: 14px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chart-legend__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.legend-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.hbar__body {
+  position: relative;
+}
+
+.hbar__grid {
+  position: absolute;
+  top: 0;
+  bottom: 24px;
+  left: calc(var(--label-w) + var(--gap));
+  right: calc(var(--value-w) + var(--gap));
+  pointer-events: none;
+}
+
+.hbar__gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+}
+
+.hbar__gridline.is-zero {
+  background: var(--line-strong);
+}
+
+.hbar__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+.hbar__row {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr) var(--value-w);
+  gap: var(--gap);
+  align-items: center;
+  padding: 7px 0;
+  border-radius: 4px;
+  cursor: default;
+  outline-offset: 0;
+}
+
+.hbar__row.is-active {
+  background: rgba(17, 24, 39, 0.03);
+}
+
+.hbar__label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 4px;
+  line-height: 1.3;
+}
+
+.hbar__label-main {
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hbar__label-sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hbar__track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hbar__bar-slot {
+  position: relative;
+  height: 12px;
+}
+
+.hbar__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  transform-origin: left center;
+  animation: bar-in 0.7s var(--ease) both;
+}
+
+.hbar__bar.is-negative {
+  border-radius: 4px 0 0 4px;
+  transform-origin: right center;
+}
+
+@keyframes bar-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.hbar__value {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-right: 4px;
+}
+
+.hbar__axis {
+  position: relative;
+  height: 24px;
+  margin-left: calc(var(--label-w) + var(--gap));
+  margin-right: calc(var(--value-w) + var(--gap));
+  font-size: 11.5px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.hbar__axis span {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hbar__axis span.is-first {
+  transform: none;
+}
+
+.hbar__axis span.is-last {
+  transform: translateX(-100%);
+}
+
+/* Tooltip */
+.chart-tooltip {
+  position: absolute;
+  z-index: 10;
+  transform: translate(-50%, calc(-100% - 14px));
+  min-width: 190px;
+  max-width: 280px;
+  padding: 10px 12px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.chart-tooltip__title {
+  font-weight: 600;
+  margin-bottom: 6px;
+  line-height: 1.3;
+}
+
+.chart-tooltip__row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.7;
+  color: #c9d1dd;
+}
+
+.chart-tooltip__row strong {
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip__row--extra {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+@media (max-width: 560px) {
+  .hbar {
+    --value-w: 92px;
+    --gap: 10px;
+  }
+  .hbar__row {
+    grid-template-columns: minmax(0, 1fr) var(--value-w);
+    row-gap: 6px;
+  }
+  .hbar__label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .hbar__value {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .hbar__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0 4px;
+  }
+  .hbar__grid,
+  .hbar__axis {
+    display: none;
+  }
+}
+
+.hbar__zero {
+  display: none;
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+@media (max-width: 560px) {
+  .hbar__zero {
+    display: block;
+  }
+}

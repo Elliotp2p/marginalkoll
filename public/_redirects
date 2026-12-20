@@ -1,0 +1,2 @@
+# Alla sökvägar till index.html så att /analys och /integritet fungerar vid omladdning.
+/*  /index.html  200

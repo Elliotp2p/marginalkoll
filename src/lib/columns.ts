@@ -15,6 +15,31 @@ export type FieldKey =
   | 'actualCost'
   | 'budgetHours'
   | 'actualHours'
+  | 'budgetMaterial'
+  | 'actualMaterial'
+  | 'budgetLabor'
+  | 'actualLabor'
+  | 'budgetSubcontract'
+  | 'actualSubcontract'
+  | 'budgetOther'
+  | 'actualOther'
+
+export type CostCategoryKey = 'material' | 'labor' | 'subcontract' | 'other'
+
+export interface CostCategoryDef {
+  key: CostCategoryKey
+  label: string
+  budgetField: FieldKey
+  actualField: FieldKey
+}
+
+/** Valfri uppdelning av kostnaderna. Används för att se var avvikelsen uppstod. */
+export const COST_CATEGORIES: CostCategoryDef[] = [
+  { key: 'material', label: 'Material', budgetField: 'budgetMaterial', actualField: 'actualMaterial' },
+  { key: 'labor', label: 'Arbete', budgetField: 'budgetLabor', actualField: 'actualLabor' },
+  { key: 'subcontract', label: 'Underentreprenörer', budgetField: 'budgetSubcontract', actualField: 'actualSubcontract' },
+  { key: 'other', label: 'Övrigt', budgetField: 'budgetOther', actualField: 'actualOther' },
+]
 
 export interface FieldDef {
   key: FieldKey
@@ -22,18 +47,32 @@ export interface FieldDef {
   description: string
   required: boolean
   numeric: boolean
+  group: 'main' | 'category'
+}
+
+const CATEGORY_DESCRIPTIONS: Record<CostCategoryKey, string> = {
+  material: 'Material och varor',
+  labor: 'Egen personal, lönekostnad',
+  subcontract: 'Underentreprenörer (UE)',
+  other: 'Maskiner, hyror, transporter m.m.',
 }
 
 export const FIELDS: FieldDef[] = [
-  { key: 'project', label: 'Projekt', description: 'Projektnamn eller benämning', required: false, numeric: false },
-  { key: 'projectId', label: 'Projektnummer', description: 'Används som namn om projektnamn saknas', required: false, numeric: false },
-  { key: 'customer', label: 'Kund', description: 'Beställare (valfritt)', required: false, numeric: false },
-  { key: 'revenue', label: 'Intäkt', description: 'Projektets intäkt / kontraktsvärde inkl. ÄTA, exkl. moms', required: true, numeric: true },
-  { key: 'budgetCost', label: 'Budgeterad kostnad', description: 'Kalkylerad kostnad för projektet', required: true, numeric: true },
-  { key: 'actualCost', label: 'Faktisk kostnad', description: 'Bokförd / upparbetad kostnad', required: true, numeric: true },
-  { key: 'budgetHours', label: 'Budgeterade timmar', description: 'Kalkylerade arbetstimmar (valfritt)', required: false, numeric: true },
-  { key: 'actualHours', label: 'Faktiska timmar', description: 'Rapporterade arbetstimmar (valfritt)', required: false, numeric: true },
+  { key: 'project', label: 'Projekt', description: 'Projektnamn eller benämning', required: false, numeric: false, group: 'main' },
+  { key: 'projectId', label: 'Projektnummer', description: 'Används som namn om projektnamn saknas', required: false, numeric: false, group: 'main' },
+  { key: 'customer', label: 'Kund', description: 'Beställare (valfritt)', required: false, numeric: false, group: 'main' },
+  { key: 'revenue', label: 'Intäkt', description: 'Projektets intäkt / kontraktsvärde inkl. ÄTA, exkl. moms', required: true, numeric: true, group: 'main' },
+  { key: 'budgetCost', label: 'Budgeterad kostnad', description: 'Kalkylerad kostnad för projektet', required: true, numeric: true, group: 'main' },
+  { key: 'actualCost', label: 'Faktisk kostnad', description: 'Bokförd / upparbetad kostnad', required: true, numeric: true, group: 'main' },
+  { key: 'budgetHours', label: 'Budgeterade timmar', description: 'Kalkylerade arbetstimmar (valfritt)', required: false, numeric: true, group: 'main' },
+  { key: 'actualHours', label: 'Faktiska timmar', description: 'Rapporterade arbetstimmar (valfritt)', required: false, numeric: true, group: 'main' },
+  ...COST_CATEGORIES.flatMap((c): FieldDef[] => [
+    { key: c.budgetField, label: `Budget ${c.label.toLowerCase()}`, description: CATEGORY_DESCRIPTIONS[c.key], required: false, numeric: true, group: 'category' },
+    { key: c.actualField, label: `Utfall ${c.label.toLowerCase()}`, description: CATEGORY_DESCRIPTIONS[c.key], required: false, numeric: true, group: 'category' },
+  ]),
 ]
+
+export const NUMERIC_FIELDS: FieldKey[] = FIELDS.filter((f) => f.numeric).map((f) => f.key)
 
 export const FIELD_BY_KEY: Record<FieldKey, FieldDef> = Object.fromEntries(
   FIELDS.map((f) => [f.key, f]),
@@ -52,7 +91,20 @@ export function emptyMapping(): ColumnMapping {
     actualCost: null,
     budgetHours: null,
     actualHours: null,
+    budgetMaterial: null,
+    actualMaterial: null,
+    budgetLabor: null,
+    actualLabor: null,
+    budgetSubcontract: null,
+    actualSubcontract: null,
+    budgetOther: null,
+    actualOther: null,
   }
+}
+
+/** Kostnadsslag där både budget- och utfallskolumn är valda. */
+export function mappedCategories(mapping: ColumnMapping): CostCategoryDef[] {
+  return COST_CATEGORIES.filter((c) => mapping[c.budgetField] !== null && mapping[c.actualField] !== null)
 }
 
 /** Gemener, utan diakritiska tecken (å->a, ä->a, ö->o, é->e), ord separerade med mellanslag. */
@@ -87,6 +139,13 @@ const KW: Record<string, Keywords> = {
     long: ['ledare', 'ansvar', 'chef', 'manager', 'status', 'kategori', 'datum', 'date', 'start', 'slut', 'adress', 'omrade', 'beskrivning'],
     short: ['typ', 'type', 'ort', 'pl', 'stad'],
   },
+  material: { long: ['material', 'mtrl', 'varukostnad', 'inkop'], short: ['mat'] },
+  labor: {
+    long: ['arbetskostnad', 'lonekostnad', 'lonkostnad', 'personalkostnad', 'egenpersonal', 'egetarbete', 'arbete', 'labor', 'labour', 'personal'],
+    short: ['lon', 'loner'],
+  },
+  subcontract: { long: ['underentrepren', 'underlev', 'subcontract', 'entreprenor'], short: ['ue'] },
+  otherCost: { long: ['ovrig', 'maskin', 'hyra', 'hyror', 'transport', 'other'], short: [] },
   customer: { long: ['kund', 'bestallare', 'customer', 'client', 'uppdragsgivare'], short: [] },
 }
 
@@ -118,7 +177,25 @@ export function classifyHeader(header: string): FieldCandidate[] {
   // när namnet innehåller båda men inte ett tydligt timord.
   const hoursWins = isHours && !(isCost && !/timmar|hours|arbetstid/.test(norm.replace(/ /g, '')))
 
-  if (hoursWins) {
+  const category: CostCategoryDef | undefined = hoursWins || isRevenue
+    ? undefined
+    : has(norm, KW.subcontract)
+      ? COST_CATEGORIES[2]
+      : has(norm, KW.material)
+        ? COST_CATEGORIES[0]
+        : has(norm, KW.labor)
+          ? COST_CATEGORIES[1]
+          : has(norm, KW.otherCost)
+            ? COST_CATEGORIES[3]
+            : undefined
+
+  if (category) {
+    // Kostnadsslag får högre poäng än totalkostnad, så att "Materialkostnad
+    // budget" inte tolkas som projektets totala budget.
+    if (isBudget && !isActual) out.push({ field: category.budgetField, score: 92 })
+    else if (isActual && !isBudget) out.push({ field: category.actualField, score: 92 })
+    else out.push({ field: category.actualField, score: 40 }, { field: category.budgetField, score: 15 })
+  } else if (hoursWins) {
     if (isBudget && !isActual) out.push({ field: 'budgetHours', score: 90 })
     else if (isActual && !isBudget) out.push({ field: 'actualHours', score: 90 })
     else out.push({ field: 'actualHours', score: 45 }, { field: 'budgetHours', score: 20 })
@@ -130,7 +207,7 @@ export function classifyHeader(header: string): FieldCandidate[] {
     out.push({ field: 'revenue', score: isBudget && !isActual ? 70 : 90 })
   }
 
-  if (!isCost && !isRevenue && !hoursWins && !has(norm, KW.notProject)) {
+  if (!category && !isCost && !isRevenue && !hoursWins && !has(norm, KW.notProject)) {
     const projectish = has(norm, KW.projectTok)
     const idish = has(norm, KW.idTok)
     if (idish && (projectish || norm.split(' ').length === 1)) {
@@ -174,9 +251,7 @@ export function detectHeaderRow(rows: CsvRow[], maxScan = 15): number {
   for (let i = 0; i < limit; i++) {
     const mapping = autoMap(rows[i].cells)
     const mapped = countMapped(mapping)
-    const numericMapped = (['revenue', 'budgetCost', 'actualCost', 'budgetHours', 'actualHours'] as FieldKey[]).filter(
-      (k) => mapping[k] !== null,
-    ).length
+    const numericMapped = NUMERIC_FIELDS.filter((k) => mapping[k] !== null).length
     const score = mapped + numericMapped
     if (mapped >= 2 && score > bestScore) {
       bestScore = score
@@ -196,10 +271,12 @@ export function validateMapping(mapping: ColumnMapping): MappingProblem[] {
   if (mapping.project === null && mapping.projectId === null) {
     problems.push({ field: 'project', message: 'Välj vilken kolumn som innehåller projektnamn eller projektnummer.' })
   }
+  // Totalkostnad krävs, utom när den kan räknas fram ur kostnadsslagen.
+  const hasCategories = mappedCategories(mapping).length > 0
   for (const f of FIELDS) {
-    if (f.required && mapping[f.key] === null) {
-      problems.push({ field: f.key, message: `Välj kolumnen för ${f.label.toLowerCase()}.` })
-    }
+    if (!f.required || mapping[f.key] !== null) continue
+    if (hasCategories && (f.key === 'budgetCost' || f.key === 'actualCost')) continue
+    problems.push({ field: f.key, message: `Välj kolumnen för ${f.label.toLowerCase()}.` })
   }
   const used = new Map<number, FieldKey[]>()
   for (const f of FIELDS) {
@@ -218,6 +295,20 @@ export function validateMapping(mapping: ColumnMapping): MappingProblem[] {
     problems.push({
       field: mapping.budgetHours === null ? 'budgetHours' : 'actualHours',
       message: 'Välj både budgeterade och faktiska timmar för att kunna jämföra timmar, eller ingen av dem.',
+    })
+  }
+  for (const c of COST_CATEGORIES) {
+    if ((mapping[c.budgetField] === null) !== (mapping[c.actualField] === null)) {
+      problems.push({
+        field: mapping[c.budgetField] === null ? c.budgetField : c.actualField,
+        message: `Välj både budget och utfall för ${c.label.toLowerCase()}, eller ingen av dem.`,
+      })
+    }
+  }
+  if ((mapping.budgetCost === null) !== (mapping.actualCost === null) && hasCategories) {
+    problems.push({
+      field: mapping.budgetCost === null ? 'budgetCost' : 'actualCost',
+      message: 'Välj både budgeterad och faktisk totalkostnad, eller ingen av dem (då räknas totalen fram ur kostnadsslagen).',
     })
   }
   return problems

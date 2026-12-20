@@ -1,0 +1,10 @@
+# Bygginställningar för Netlify. Säkerhetsheaders och SPA-omdirigering
+# ligger i public/_headers och public/_redirects (fungerar även på Cloudflare Pages).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Sätt den riktiga kontaktadressen här eller i Netlifys gränssnitt:
+  # VITE_CONTACT_EMAIL = "namn@foretag.se"

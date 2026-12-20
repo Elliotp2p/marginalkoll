@@ -1062,7 +1062,7 @@ thead .sticky-col {
 .loss-list__meta {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   flex-wrap: wrap;
   font-size: 12.5px;
   color: var(--muted);
@@ -1294,4 +1294,87 @@ thead .sticky-col {
 
 .status-dist__legend .muted {
   text-align: right;
+}
+
+/* ---------- Kostnadsslag ---------- */
+
+.category-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 8px;
+}
+
+@media (min-width: 1100px) {
+  .category-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 32px;
+    align-items: start;
+  }
+}
+
+.data-table--compact th,
+.data-table--compact td {
+  padding: 8px 8px;
+}
+
+@media (max-width: 639px) {
+  .data-table .hide-sm {
+    display: none;
+  }
+}
+
+.data-table--compact thead th {
+  position: static;
+}
+
+.data-table tfoot th,
+.data-table tfoot td {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.cell-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.loss-list__cat {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.loss-list__cat strong {
+  font-weight: 600;
+  color: var(--ink-2, var(--ink));
+}
+
+.category-fields {
+  margin-top: 4px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+
+.category-fields > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+  padding: 4px 0;
+}
+
+.category-fields > summary span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.template-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

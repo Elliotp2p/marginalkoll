@@ -18,7 +18,8 @@
  * medelvärde av procentsatser.
  */
 
-import type { ProjectRow } from './importer'
+import { COST_CATEGORIES } from './columns'
+import type { CategoryKey, ProjectRow } from './importer'
 
 export type ProjectStatus = 'ok' | 'watch' | 'critical'
 
@@ -89,6 +90,29 @@ export interface Totals {
   negativeMarginCount: number
   statusCounts: Record<ProjectStatus, number>
   hours: HoursTotals | null
+  /** Kostnader per kostnadsslag. Tom lista om filen saknar kostnadsslag. */
+  categories: CategoryTotal[]
+}
+
+export const CATEGORY_LABELS: Record<CategoryKey, string> = {
+  ...(Object.fromEntries(COST_CATEGORIES.map((c) => [c.key, c.label])) as Record<Exclude<CategoryKey, 'unallocated'>, string>),
+  unallocated: 'Ej fördelat',
+}
+
+const CATEGORY_ORDER: CategoryKey[] = [...COST_CATEGORIES.map((c) => c.key), 'unallocated']
+
+export interface CategoryTotal {
+  key: CategoryKey
+  label: string
+  budget: number
+  actual: number
+  /** Utfall − budget. Positiv = dyrare än budget. */
+  deviation: number
+  deviationPct: number | null
+  /** Andel av summan av alla positiva kostnadsslagsavvikelser (bara för överskridanden). */
+  shareOfOverrun: number | null
+  /** Antal projekt där kostnadsslaget blev dyrare än budget. */
+  projectsOver: number
 }
 
 export interface CompanyResult {
@@ -212,6 +236,8 @@ export function analyze(rows: ProjectRow[]): Analysis {
   const statusCounts: Record<ProjectStatus, number> = { ok: 0, watch: 0, critical: 0 }
   for (const p of projects) statusCounts[p.status]++
 
+  const categories = categoryTotals(projects)
+
   return {
     projects,
     totals: {
@@ -234,8 +260,42 @@ export function analyze(rows: ProjectRow[]): Analysis {
       negativeMarginCount: projects.filter((p) => p.actualMargin < 0).length,
       statusCounts,
       hours,
+      categories,
     },
   }
+}
+
+function categoryTotals(projects: ProjectAnalysis[]): CategoryTotal[] {
+  const rows = CATEGORY_ORDER.flatMap((key): CategoryTotal[] => {
+    const entries = projects.flatMap((p) => p.categories.filter((c) => c.key === key))
+    if (entries.length === 0) return []
+    const budget = sum(entries.map((c) => c.budget))
+    const actual = sum(entries.map((c) => c.actual))
+    const deviation = clean(actual - budget)
+    return [{
+      key,
+      label: CATEGORY_LABELS[key],
+      budget,
+      actual,
+      deviation,
+      deviationPct: budget > 0 ? deviation / budget : null,
+      shareOfOverrun: null,
+      projectsOver: entries.filter((c) => c.actual - c.budget > 0.005).length,
+    }]
+  })
+  const positive = sum(rows.filter((r) => r.deviation > 0).map((r) => r.deviation))
+  for (const r of rows) r.shareOfOverrun = r.deviation > 0 && positive > 0 ? r.deviation / positive : null
+  return rows
+}
+
+/** Kostnadsslaget med störst överskridande i ett projekt, eller null. */
+export function largestCategoryOverrun(p: ProjectRow): { key: CategoryKey; label: string; deviation: number } | null {
+  let best: { key: CategoryKey; label: string; deviation: number } | null = null
+  for (const c of p.categories) {
+    const deviation = clean(c.actual - c.budget)
+    if (deviation > 0 && (best === null || deviation > best.deviation)) best = { key: c.key, label: CATEGORY_LABELS[c.key], deviation }
+  }
+  return best
 }
 
 export function companyResult(totals: Totals, overheads: number): CompanyResult {

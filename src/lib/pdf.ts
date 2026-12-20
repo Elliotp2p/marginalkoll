@@ -4,7 +4,7 @@
  */
 
 import { jsPDF } from 'jspdf'
-import { autoTable, type CellHookData } from 'jspdf-autotable'
+import { autoTable, type CellHookData, type UserOptions } from 'jspdf-autotable'
 import { companyResult, largestDeviations, STATUS_LABELS, THRESHOLDS, type Analysis, type ProjectStatus } from './analysis'
 import { formatHours, formatKr, formatPct, formatPts, pdfSafe } from './format'
 import type { ImportResult } from './importer'
@@ -88,7 +88,10 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     }
   }
 
-  const sectionTitle = (num: string, title: string, minFollowing = 30) => {
+  // Avsnitten numreras löpande eftersom kostnadsslag bara finns med när filen har dem.
+  let sectionNo = 0
+  const sectionTitle = (title: string, minFollowing = 30) => {
+    const num = String(++sectionNo).padStart(2, '0')
     ensureSpace(14 + minFollowing)
     y += 4
     setText(8, C.accent, 'bold')
@@ -129,8 +132,8 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     y += 4
   }
 
-  // ---------- 1. Ekonomisk sammanfattning ----------
-  sectionTitle('01', 'Ekonomisk sammanfattning', 60)
+  // ---------- Ekonomisk sammanfattning ----------
+  sectionTitle('Ekonomisk sammanfattning', 60)
 
   const kpis: { label: string; value: string; sub?: string; color?: RGB }[] = [
     { label: 'Omsättning (projektintäkter)', value: formatKr(totals.revenue), sub: `${projects.length} projekt` },
@@ -211,9 +214,9 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
   noteLines.forEach((line, i) => doc.text(line, PAGE.margin + 5, y + 5.5 + i * 4.2))
   y += noteH + 4
 
-  // ---------- 2. Observationer ----------
+  // ---------- Observationer ----------
   const observations = buildObservations(analysis)
-  sectionTitle('02', 'Viktigaste observationer', 20)
+  sectionTitle('Viktigaste observationer', 20)
   for (const o of observations) {
     ensureSpace(14)
     const color = o.tone === 'negative' ? C.negative : o.tone === 'positive' ? C.positive : C.accent
@@ -229,9 +232,9 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     y += 2.5
   }
 
-  // ---------- 3. Förbättringsområden ----------
+  // ---------- Förbättringsområden ----------
   const recs = buildRecommendations(analysis)
-  sectionTitle('03', 'Konkreta förbättringsområden', 20)
+  sectionTitle('Konkreta förbättringsområden', 20)
   recs.forEach((r, i) => {
     ensureSpace(14)
     setText(9.5, C.accent, 'bold')
@@ -246,15 +249,15 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     y += 2.5
   })
 
-  // ---------- 4. Kostnadsavvikelser ----------
-  sectionTitle('04', 'Kostnadsavvikelser', 70)
+  // ---------- Kostnadsavvikelser ----------
+  sectionTitle('Kostnadsavvikelser', 70)
   paragraph('Faktisk minus budgeterad kostnad. Positivt värde = dyrare än budget (tappad marginal). Diagrammet visar de tio största avvikelserna åt båda håll.', 8.5, C.muted)
   y += 2
   drawDeviationChart(doc, largestDeviations(projects, 10).sort((a, b) => b.costDeviation - a.costDeviation), y)
   y += Math.min(10, projects.length) * 7 + 10
 
   const byDeviation = [...projects].sort((a, b) => b.costDeviation - a.costDeviation)
-  autoTable(doc, {
+  table(doc, {
     startY: y,
     margin: { left: PAGE.margin, right: PAGE.margin, bottom: 20 },
     head: [['Projekt', 'Budget', 'Utfall', 'Avvikelse', 'Avv. %', 'Status']],
@@ -290,9 +293,48 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
   })
   y = lastTableY(doc) + 6
 
-  // ---------- 5. Timavvikelser ----------
+  // ---------- Kostnadsslag (om filen har dem) ----------
+  if (totals.categories.length > 0) {
+    const cats = totals.categories
+    sectionTitle('Kostnadsslag', 40)
+    paragraph(
+      'Budget mot utfall per kostnadsslag för alla projekt. Visar var avvikelsen uppstod.' +
+        (cats.some((c) => c.key === 'unallocated') ? ' "Ej fördelat" är skillnaden mellan totalkostnaden och summan av kostnadsslagen i filen.' : ''),
+      8.5,
+      C.muted,
+    )
+    y += 2
+    const catBudget = cats.reduce((s, c) => s + c.budget, 0)
+    const catActual = cats.reduce((s, c) => s + c.actual, 0)
+    table(doc, {
+      startY: y,
+      margin: { left: PAGE.margin, right: PAGE.margin, bottom: 20 },
+      head: [['Kostnadsslag', 'Budget', 'Utfall', 'Avvikelse', 'Avv. %', 'Andel av överskr.']],
+      body: cats.map((c) => [
+        t(c.label),
+        t(formatKr(c.budget)),
+        t(formatKr(c.actual)),
+        t(formatKr(c.deviation, { sign: true })),
+        t(formatPct(c.deviationPct, { sign: true })),
+        t(c.shareOfOverrun !== null ? formatPct(c.shareOfOverrun, { digits: 0 }) : '–'),
+      ]),
+      foot: [['Totalt', t(formatKr(catBudget)), t(formatKr(catActual)), t(formatKr(catActual - catBudget, { sign: true })), '', '']],
+      ...tableStyle(),
+      footStyles: { fontStyle: 'bold', textColor: C.ink, fillColor: C.soft },
+      columnStyles: { 0: { cellWidth: 52 }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
+      didParseCell: (data: CellHookData) => {
+        if (data.section !== 'body' || (data.column.index !== 3 && data.column.index !== 4)) return
+        const dev = cats[data.row.index].deviation
+        if (dev > 0.5) data.cell.styles.textColor = C.negative
+        else if (dev < -0.5) data.cell.styles.textColor = C.positive
+      },
+    })
+    y = lastTableY(doc) + 6
+  }
+
+  // ---------- Timavvikelser ----------
   const withHours = projects.filter((p) => p.hoursDeviation !== null)
-  sectionTitle('05', 'Timavvikelser', 30)
+  sectionTitle('Timavvikelser', 30)
   if (totals.hours && withHours.length > 0) {
     paragraph(
       `Totalt ${formatHours(totals.hours.actual)} mot budgeterade ${formatHours(totals.hours.budget)}: ${formatHours(totals.hours.deviation, { sign: true })} (${formatPct(totals.hours.deviationPct, { sign: true })}). ${totals.hours.overBudgetCount} av ${totals.hours.projectCount} projekt hade fler timmar än budgeterat.`,
@@ -300,7 +342,7 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     )
     y += 2
     const byHours = [...withHours].sort((a, b) => (b.hoursDeviation as number) - (a.hoursDeviation as number))
-    autoTable(doc, {
+    table(doc, {
       startY: y,
       margin: { left: PAGE.margin, right: PAGE.margin, bottom: 20 },
       head: [['Projekt', 'Budget', 'Utfall', 'Avvikelse', 'Avv. %']],
@@ -325,10 +367,10 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
     paragraph('Filen innehöll inga timmar (budgeterade och faktiska), så timavvikelser kunde inte beräknas.', 9, C.muted)
   }
 
-  // ---------- 6. Projekt för projekt ----------
-  sectionTitle('06', 'Projekt för projekt', 30)
+  // ---------- Projekt för projekt ----------
+  sectionTitle('Projekt för projekt', 30)
   const byMargin = [...projects].sort((a, b) => (a.actualMarginPct ?? -Infinity) - (b.actualMarginPct ?? -Infinity))
-  autoTable(doc, {
+  table(doc, {
     startY: y,
     margin: { left: PAGE.margin, right: PAGE.margin, bottom: 20 },
     head: [['Projekt', 'Intäkt', 'Planerad marg.', 'Faktisk marg.', 'Marg. %', 'Förändring', 'Status']],
@@ -395,6 +437,24 @@ export function createReport(analysis: Analysis, options: ReportOptions = {}): j
   }
 
   return doc
+}
+
+/**
+ * autoTable med rubrik- och summarad justerade som kolumnen (columnStyles
+ * gäller annars bara tabellkroppen, så högerställda belopp fick vänsterställd rubrik).
+ */
+function table(doc: jsPDF, options: UserOptions) {
+  const userHook = options.didParseCell
+  autoTable(doc, {
+    ...options,
+    didParseCell: (data: CellHookData) => {
+      if (data.section !== 'body') {
+        const halign = options.columnStyles?.[data.column.index]?.halign
+        if (halign) data.cell.styles.halign = halign
+      }
+      userHook?.(data)
+    },
+  })
 }
 
 function tableStyle() {

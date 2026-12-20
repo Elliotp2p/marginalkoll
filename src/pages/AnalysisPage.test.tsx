@@ -76,10 +76,17 @@ describe('Analysflödet', () => {
     expect(screen.getByText('14 786 500 kr')).toBeInTheDocument()
   })
 
+  it('visar kostnadsslagen för exempeldata', async () => {
+    renderPage('/analys?demo=1')
+    const table = await screen.findByRole('table', { name: 'Kostnader per kostnadsslag' })
+    expect(within(table).getByText('Underentreprenörer')).toBeInTheDocument()
+    expect(within(table).getByText('+392 100 kr')).toBeInTheDocument()
+  })
+
   it('projekttabellen kan filtreras på status', async () => {
     const user = userEvent.setup()
     renderPage('/analys?demo=1')
-    const table = await screen.findByRole('table')
+    const table = await screen.findByRole('table', { name: 'Alla projekt' })
     const before = within(table).getAllByRole('row').length
     await user.click(screen.getByRole('button', { name: /^Kritisk \(\d+\)/ }))
     const after = within(table).getAllByRole('row').length

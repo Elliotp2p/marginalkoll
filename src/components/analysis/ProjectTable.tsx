@@ -106,6 +106,7 @@ export function ProjectTable({ projects }: { projects: ProjectAnalysis[] }) {
       </div>
       <div className="table-wrap">
         <table className="data-table data-table--projects">
+          <caption className="sr-only">Alla projekt</caption>
           <thead>
             <tr>
               {columns.map((c) => (

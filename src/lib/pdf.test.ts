@@ -27,6 +27,8 @@ describe('PDF-rapport', () => {
       'Viktigaste observationer',
       'Konkreta f\\366rb\\344ttringsomr\\345den',
       'Kostnadsavvikelser',
+      'Kostnadsslag',
+      'Underentrepren\\366rer',
       'Timavvikelser',
       'Projekt f\\366r projekt',
       'Definitioner och statusgr\\344nser',

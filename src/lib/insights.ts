@@ -6,7 +6,8 @@
  * det är en tolkning snarare än ett faktum.
  */
 
-import { largestOverruns, THRESHOLDS, type Analysis } from './analysis'
+import { largestOverruns, THRESHOLDS, type Analysis, type CategoryTotal } from './analysis'
+import type { CategoryKey } from './importer'
 import { formatHours, formatKr, formatPct, formatPts, joinSv, pluralize } from './format'
 
 export type InsightTone = 'negative' | 'positive' | 'neutral'
@@ -101,7 +102,34 @@ export function buildObservations(analysis: Analysis): Insight[] {
     })
   }
 
-  // 5. Samband timmar och kostnader
+  // 5. Kostnadsslag
+  if (t.categories.length > 0) {
+    const over = categoryOverruns(t.categories)
+    if (over.length > 0) {
+      const [top, second] = over
+      const projectsWithCategories = projects.filter((p) => p.categories.length > 0).length
+      out.push({
+        id: 'category-driver',
+        tone: 'negative',
+        title: `Störst avvikelse i ${top.key === 'unallocated' ? 'ej fördelade kostnader' : top.label.toLowerCase()}: ${formatKr(top.deviation, { sign: true })}`,
+        text:
+          `${top.label} blev ${formatKr(top.deviation)} dyrare än budget` +
+          (top.deviationPct !== null ? ` (${formatPct(top.deviationPct, { sign: true })})` : '') +
+          (over.length > 1 && top.shareOfOverrun !== null ? ` och står för ${formatPct(top.shareOfOverrun, { digits: 0 })} av överskridandet per kostnadsslag` : '') +
+          `. Överskridandet syns i ${top.projectsOver} av ${projectsWithCategories} projekt.` +
+          (second ? ` Därefter kommer ${second.label.toLowerCase()} med ${formatKr(second.deviation, { sign: true })}.` : ''),
+      })
+    } else {
+      out.push({
+        id: 'category-ok',
+        tone: 'positive',
+        title: 'Alla kostnadsslag höll budget',
+        text: 'Material, arbete, underentreprenörer och övriga kostnader landade sammantaget på eller under budget.',
+      })
+    }
+  }
+
+  // 6. Samband timmar och kostnader
   const costOver = projects.filter((p) => p.costDeviationPct !== null && p.costDeviationPct > THRESHOLDS.watchCostOverrun && p.hoursDeviationPct !== null)
   if (costOver.length >= 2) {
     const alsoHours = costOver.filter((p) => (p.hoursDeviationPct as number) > THRESHOLDS.watchCostOverrun)
@@ -112,7 +140,7 @@ export function buildObservations(analysis: Analysis): Insight[] {
         title: 'Arbetstiden följer med kostnadsöverskridandena',
         text: `I ${alsoHours.length} av ${costOver.length} projekt som gick mer än ${THRESHOLDS.watchCostOverrun * 100} % över kostnadsbudget överskreds även timbudgeten. Det kan tyda på att tidsåtgången är en huvudorsak snarare än materialpriser.`,
       })
-    } else if (alsoHours.length / costOver.length <= 0.3) {
+    } else if (alsoHours.length / costOver.length <= 0.3 && t.categories.length === 0) {
       out.push({
         id: 'non-hours-driver',
         tone: 'neutral',
@@ -122,7 +150,7 @@ export function buildObservations(analysis: Analysis): Insight[] {
     }
   }
 
-  // 6. Projekt som gick bättre
+  // 7. Projekt som gick bättre
   if (t.underBudgetCount > 0) {
     out.push({
       id: 'underruns',
@@ -132,7 +160,7 @@ export function buildObservations(analysis: Analysis): Insight[] {
     })
   }
 
-  // 7. Kund med störst avvikelse
+  // 8. Kund med störst avvikelse
   const byCustomer = new Map<string, number>()
   for (const p of projects) {
     if (!p.customer) continue
@@ -169,6 +197,12 @@ export function buildRecommendations(analysis: Analysis): Recommendation[] {
       text: `De står för ${formatPct(topShare, { digits: 0 })} av överskridandet. Gå igenom var kostnaderna avvek – arbete, material, underentreprenörer, maskiner – och om ÄTA-arbeten har fakturerats. Ta med lärdomarna till nästa liknande anbud.`,
     })
   }
+
+  // Kostnadsslag som står för en stor del av överskridandet (alltid det största).
+  categoryOverruns(t.categories)
+    .filter((c, i) => i === 0 || (c.shareOfOverrun ?? 0) >= 0.3)
+    .slice(0, 2)
+    .forEach((c) => out.push(categoryRecommendation(c)))
 
   if (overShare > 0.5 && projects.length >= 4) {
     out.push({
@@ -221,4 +255,42 @@ export function buildRecommendations(analysis: Analysis): Recommendation[] {
   }
 
   return out
+}
+
+/** Kostnadsslag dyrare än budget, störst överskridande först. */
+function categoryOverruns(categories: CategoryTotal[]): CategoryTotal[] {
+  return categories.filter((c) => c.deviation >= 1).sort((a, b) => b.deviation - a.deviation)
+}
+
+const CATEGORY_ADVICE: Record<CategoryKey, { title: string; text: (amount: string) => string }> = {
+  labor: {
+    title: 'Se över tidsåtgång och bemanning',
+    text: (amount) =>
+      `Arbetskostnaden blev ${amount} över budget. Jämför kalkylerad och faktisk tid per moment, kontrollera bemanningen och om väntetider, omarbete eller ändrade förutsättningar har drivit upp tiden.`,
+  },
+  material: {
+    title: 'Se över materialpriser och inköp',
+    text: (amount) =>
+      `Materialkostnaden blev ${amount} över budget. Kontrollera att kalkylen bygger på aktuella priser, jämför inköpen med leverantörsavtalen, följ upp spill och se till att material till ÄTA-arbeten faktureras vidare.`,
+  },
+  subcontract: {
+    title: 'Se över avtalen med underentreprenörer',
+    text: (amount) =>
+      `Underentreprenörerna kostade ${amount} mer än budgeterat. Gå igenom avtal, avgränsningar och hur ÄTA hanteras mot UE – och kontrollera att tillägg från UE även har debiterats beställaren.`,
+  },
+  other: {
+    title: 'Se över maskiner, hyror och transporter',
+    text: (amount) =>
+      `Övriga kostnader blev ${amount} över budget. Kontrollera hyrtider för maskiner och bodar, transporter och etablering, och att posterna finns med i kalkylen.`,
+  },
+  unallocated: {
+    title: 'Fördela alla kostnader på kostnadsslag',
+    text: (amount) =>
+      `${amount} av kostnadsöverskridandet går inte att knyta till ett kostnadsslag, eftersom kostnadsslagen i filen inte summerar till totalkostnaden. Se över kontoplanen eller exporten så att alla kostnader hamnar på ett kostnadsslag.`,
+  },
+}
+
+function categoryRecommendation(c: CategoryTotal): Recommendation {
+  const advice = CATEGORY_ADVICE[c.key]
+  return { id: `category-${c.key}`, title: advice.title, text: advice.text(formatKr(c.deviation)) }
 }

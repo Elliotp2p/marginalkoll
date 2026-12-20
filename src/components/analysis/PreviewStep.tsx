@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FIELDS, validateMapping, type ColumnMapping, type FieldKey } from '../../lib/columns'
+import { COST_CATEGORIES, FIELDS, mappedCategories, validateMapping, type ColumnMapping, type FieldDef, type FieldKey } from '../../lib/columns'
 import { DELIMITER_LABELS, type Delimiter } from '../../lib/csv'
 import { formatHours, formatInt, formatKr, pluralize } from '../../lib/format'
 import { getHeaders, type ImportDraft, type ImportIssue, type ImportResult, type RowOutcome } from '../../lib/importer'
@@ -54,6 +54,35 @@ export function PreviewStep({ draft, mapping, result, isSample, onMappingChange,
   const raw = (o: RowOutcome, key: FieldKey) => {
     const col = mapping[key]
     return col === null ? '' : (o.cells[col] ?? '').trim()
+  }
+
+  const categoriesMapped = mappedCategories(mapping).length
+
+  const renderField = (f: FieldDef) => {
+    const col = mapping[f.key]
+    const example = col !== null && firstDataRow ? (firstDataRow.cells[col] ?? '').trim() : ''
+    const problem = mappingProblems.find((p) => p.field === f.key)
+    const required = f.required && !(categoriesMapped > 0 && (f.key === 'budgetCost' || f.key === 'actualCost'))
+    const markRequired = required || f.key === 'project'
+    return (
+      <label key={f.key} className={`mapping__row${problem ? ' has-error' : ''}`}>
+        <span className="mapping__field">
+          {f.label}
+          {markRequired && <span className="mapping__req" aria-label="krävs">*</span>}
+        </span>
+        <select className="input" value={col ?? ''} onChange={(e) => setField(f.key, e.target.value)}>
+          <option value="">{markRequired ? '– Välj kolumn –' : '– Används inte –'}</option>
+          {headers.map((h, i) => (
+            <option key={i} value={i}>
+              {h || `Kolumn ${i + 1}`}
+            </option>
+          ))}
+        </select>
+        <span className="mapping__example" title={example}>
+          {example ? `t.ex. ${example}` : ''}
+        </span>
+      </label>
+    )
   }
 
   return (
@@ -158,33 +187,17 @@ export function PreviewStep({ draft, mapping, result, isSample, onMappingChange,
             Kolumner
           </h2>
           <p className="muted small">Kontrollera att varje uppgift hämtas från rätt kolumn.</p>
-          <div className="mapping">
-            {FIELDS.map((f) => {
-              const col = mapping[f.key]
-              const example = col !== null && firstDataRow ? (firstDataRow.cells[col] ?? '').trim() : ''
-              const problem = mappingProblems.find((p) => p.field === f.key)
-              const required = f.required || f.key === 'project'
-              return (
-                <label key={f.key} className={`mapping__row${problem ? ' has-error' : ''}`}>
-                  <span className="mapping__field">
-                    {f.label}
-                    {required && <span className="mapping__req" aria-label="krävs">*</span>}
-                  </span>
-                  <select className="input" value={col ?? ''} onChange={(e) => setField(f.key, e.target.value)}>
-                    <option value="">{required ? '– Välj kolumn –' : '– Används inte –'}</option>
-                    {headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h || `Kolumn ${i + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mapping__example" title={example}>
-                    {example ? `t.ex. ${example}` : ''}
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+          <div className="mapping">{FIELDS.filter((f) => f.group === 'main').map(renderField)}</div>
+          <details className="category-fields" open={categoriesMapped > 0}>
+            <summary>
+              Kostnadsslag <span>(valfritt{categoriesMapped > 0 ? `, ${categoriesMapped} av ${COST_CATEGORIES.length} valda` : ''})</span>
+            </summary>
+            <p className="muted small">
+              Med budget och utfall per kostnadsslag visar analysen om avvikelsen ligger i material, arbete, underentreprenörer eller övrigt. Saknas
+              totalkostnad räknas den fram som summan av kostnadsslagen.
+            </p>
+            <div className="mapping">{FIELDS.filter((f) => f.group === 'category').map(renderField)}</div>
+          </details>
           <p className="muted small">* Projekt kan vara antingen projektnamn eller projektnummer.</p>
         </section>
       </div>

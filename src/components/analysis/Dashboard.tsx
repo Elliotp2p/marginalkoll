@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { companyResult, largestOverruns, STATUS_LABELS, THRESHOLDS, type Analysis } from '../../lib/analysis'
+import { companyResult, largestCategoryOverrun, largestOverruns, STATUS_LABELS, THRESHOLDS, type Analysis } from '../../lib/analysis'
 import { formatAxisKr, formatHours, formatKr, formatPct, formatPts, pluralize } from '../../lib/format'
 import type { ImportResult } from '../../lib/importer'
 import { buildObservations, buildRecommendations } from '../../lib/insights'
 import { parseNumber } from '../../lib/numbers'
 import { HBarChart, type ChartRow } from '../charts/HBarChart'
 import { Icon } from '../Icon'
+import { CategoryPanel } from './CategoryPanel'
 import { KpiCard } from './KpiCard'
 import { ProjectTable } from './ProjectTable'
 
@@ -244,6 +245,7 @@ export function Dashboard({ analysis, result, fileName, isSample, onReset, onSho
             <ol className="loss-list">
               {topOverruns.map((p, i) => {
                 const share = t.overrunTotal > 0 ? p.costDeviation / t.overrunTotal : 0
+                const cat = largestCategoryOverrun(p)
                 return (
                   <li key={p.line}>
                     <span className="loss-list__rank">{i + 1}</span>
@@ -261,6 +263,11 @@ export function Dashboard({ analysis, result, fileName, isSample, onReset, onSho
                         </span>
                         <span>{formatPct(share, { digits: 0 })} av överskridandet</span>
                       </div>
+                      {cat && (
+                        <div className="loss-list__cat">
+                          Mest i {cat.key === 'unallocated' ? 'ej fördelade kostnader' : cat.label.toLowerCase()}: <strong>{formatKr(cat.deviation, { sign: true })}</strong>
+                        </div>
+                      )}
                     </div>
                   </li>
                 )
@@ -330,6 +337,8 @@ export function Dashboard({ analysis, result, fileName, isSample, onReset, onSho
           />
         </section>
       </div>
+
+      {t.categories.length > 0 && <CategoryPanel totals={t} />}
 
       {hoursRows.length > 0 ? (
         <section className="panel" aria-labelledby="hours-title">

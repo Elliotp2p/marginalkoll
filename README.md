@@ -31,14 +31,38 @@ Demo med exempeldata: http://localhost:5173/analys?demo=1
 
 ## Innan publicering
 
-1. **Kontaktuppgifter** – ange rätt e-postadress (och ev. telefon) i
-   `src/config.ts`. Adressen `kontakt@marginalkoll.se` är en platshållare.
+1. **Kontaktuppgifter** – `kontakt@marginalkoll.se` är en platshållare.
+   Sätt miljövariabeln `VITE_CONTACT_EMAIL` i hostingtjänsten, eller ändra
+   `DEFAULT_CONTACT_EMAIL` i `src/config.ts`. `npm run build` skriver en
+   varning så länge platshållaren används. Telefon (valfritt) anges i samma fil.
 2. **Pilottexter** – granska `src/content/pilot.ts` och FAQ-svaret om pris i
-   `src/pages/Landing.tsx`.
-3. **Hosting** – sidan är statisk (`dist/`). `public/_headers` (säkerhetsheaders)
-   och `public/_redirects` (SPA-omdirigering) fungerar direkt på Netlify och
-   Cloudflare Pages. På andra värdar: skicka motsvarande headers och låt alla
-   sökvägar svara med `index.html`.
+   `src/pages/Landing.tsx`. Inga priser eller platsantal anges i dag.
+3. **Domän** – när domänen är bestämd: lägg gärna till `og:url` och en
+   delningsbild (`og:image`, absolut adress) i `index.html`.
+
+## Publicering
+
+Sidan är helt statisk (`dist/`) och behöver ingen server, databas eller
+API-nycklar. Inget publiceras automatiskt – stegen nedan görs av ägaren.
+
+| Fil                        | Syfte                                                         |
+| -------------------------- | ------------------------------------------------------------- |
+| `netlify.toml`             | Byggkommando (`npm run build`), mapp (`dist`), Node 22        |
+| `public/_headers`          | CSP, HSTS, X-Frame-Options m.fl. (Netlify och Cloudflare Pages) |
+| `public/_redirects`        | Alla sökvägar → `index.html` (React Router)                   |
+| `public/robots.txt`        | Tillåter indexering av startsidan, inte analysverktyget       |
+| `.github/workflows/ci.yml` | Kör `npm run check` vid varje push och pull request           |
+
+**Netlify:** *Add new site → Import from Git* → välj repot. Inställningarna
+läses från `netlify.toml`. Lägg till `VITE_CONTACT_EMAIL` under
+*Site configuration → Environment variables*.
+
+**Cloudflare Pages:** *Workers & Pages → Create → Pages → Connect to Git*.
+Build command `npm run build`, output directory `dist`, miljövariabler
+`NODE_VERSION=22` och `VITE_CONTACT_EMAIL`.
+
+**Annan värd:** ladda upp innehållet i `dist/`, skicka headers motsvarande
+`public/_headers` och låt alla sökvägar svara med `index.html`.
 
 ## Struktur
 
@@ -73,6 +97,7 @@ Alla belopp exkl. moms.
 | Marginal %                | marginal / intäkt                             |
 | Förändring (p.e.)         | faktisk marginal % − planerad marginal %      |
 | Timavvikelse              | faktiska − budgeterade timmar                 |
+| Avvikelse per kostnadsslag | utfall − budget för material, arbete, UE, övrigt |
 
 - Totala procentsatser räknas på summor (vägda efter intäkt), aldrig som
   medelvärde av projektens procent.
@@ -101,6 +126,11 @@ Status (gränser i `THRESHOLDS` i `src/lib/analysis.ts`):
 - Varje rad får en status: importerad, importerad med varning, felaktig (räknas
   inte, med orsak och radnummer), summarad eller tom. Ingen rad försvinner utan
   förklaring.
+- Kostnadsslag (valfritt): budget och utfall för material, arbete,
+  underentreprenörer och övrigt. Tom cell = 0 kr. Finns ingen totalkostnad
+  räknas den fram ur kostnadsslagen. Finns den, jämförs den med summan av
+  kostnadsslagen: skillnaden visas som "Ej fördelat" och ger en varning om den
+  är större än 0,5 % (minst 1 kr).
 - Gränser: 10 MB och 10 000 rader. `.xlsx` avvisas med instruktion om hur man
   sparar som CSV.
 

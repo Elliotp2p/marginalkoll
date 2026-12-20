@@ -42,7 +42,7 @@ const STEPS = [
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'chart', title: 'Kostnadsavvikelse per projekt', text: 'Budget mot faktisk kostnad i kronor och procent, sorterat så att de största tappen syns först.' },
   { icon: 'target', title: 'Planerad mot faktisk marginal', text: 'Per projekt och totalt. Totalen vägs efter intäkt – ett stort projekt väger tyngre än ett litet.' },
-  { icon: 'clock', title: 'Timmar mot budget', text: 'Se var arbetstiden drog iväg och om den förklarar kostnadsöverskridandena.' },
+  { icon: 'clock', title: 'Timmar och kostnadsslag', text: 'Se om avvikelsen ligger i arbetstid, material, underentreprenörer eller övriga kostnader.' },
   { icon: 'layers', title: 'Observationer och förbättringsområden', text: 'Konkreta punkter som bygger på era egna siffror, inte allmänna råd.' },
   { icon: 'report', title: 'PDF-rapport', text: 'Ett internt underlag till ledningsmötet eller genomgången med projektledarna.' },
   { icon: 'alert', title: 'Tydlig status', text: 'Enligt plan, Bevaka eller Kritisk – med fasta gränser som går att förklara för alla.' },
@@ -55,7 +55,7 @@ const FAQ = [
   },
   {
     q: 'Hur ska filen se ut?',
-    a: 'En rad per projekt med projektnamn eller projektnummer, intäkt, budgeterad kostnad och faktisk kostnad. Timmar och kund är valfria. Kolumnerna behöver inte heta något särskilt – ni ser och kan ändra hur de tolkas innan analysen. Det finns en mall att ladda ner i verktyget.',
+    a: 'En rad per projekt med projektnamn eller projektnummer, intäkt, budgeterad kostnad och faktisk kostnad. Timmar, kund och kostnader per kostnadsslag (material, arbete, UE, övrigt) är valfria. Kolumnerna behöver inte heta något särskilt – ni ser och kan ändra hur de tolkas innan analysen. Det finns en mall att ladda ner i verktyget.',
   },
   {
     q: 'Laddas vår data upp någonstans?',
@@ -75,7 +75,7 @@ const FAQ = [
   },
   {
     q: 'Vad kostar det?',
-    a: 'Villkoren för piloten går vi igenom i introsamtalet. Hör av er så berättar vi mer.',
+    a: 'Upplägg och villkor för piloten går vi igenom i introsamtalet, innan ni bestämmer er. Hör av er så berättar vi mer.',
   },
 ]
 
@@ -324,8 +324,8 @@ export function Landing() {
             <p className="eyebrow">Pilot</p>
             <h2 className="section-title">Testa Marginalkoll på era egna projekt</h2>
             <p className="section-lead">
-              Vi tar in bygg- och hantverksföretag som pilotkunder. Ni får en genomgång av er projektlönsamhet – vi får
-              veta vad som behöver bli bättre.
+              Vi söker bygg- och hantverksföretag som vill testa Marginalkoll på riktiga projekt. Ni får en genomgång av
+              lönsamheten i era projekt – vi får veta vad verktyget behöver bli bättre på.
             </p>
             <div className="pilot__needs">
               <h3 className="pilot__needs-title">Det här behöver ni</h3>

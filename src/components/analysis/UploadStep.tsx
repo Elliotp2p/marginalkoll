@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FIELDS } from '../../lib/columns'
-import { downloadText, TEMPLATE_CSV, TEMPLATE_FILE_NAME } from '../../lib/download'
+import { downloadText, TEMPLATE_CATEGORIES_CSV, TEMPLATE_CATEGORIES_FILE_NAME, TEMPLATE_CSV, TEMPLATE_FILE_NAME } from '../../lib/download'
 import { Icon } from '../Icon'
 
 interface Props {
@@ -87,7 +87,7 @@ export function UploadStep({ onFile, onSample, error, loading }: Props) {
           <h2 className="panel__title">Det här behöver filen innehålla</h2>
           <p className="muted">En rad per projekt. Kolumnnamnen behöver inte vara exakta – ni väljer själva i nästa steg om något inte känns igen.</p>
           <ul className="field-list">
-            {FIELDS.filter((f) => f.key !== 'projectId').map((f) => (
+            {FIELDS.filter((f) => f.key !== 'projectId' && f.group === 'main').map((f) => (
               <li key={f.key}>
                 <span className={`tag ${f.required || f.key === 'project' ? 'tag--required' : ''}`}>
                   {f.required || f.key === 'project' ? 'Krävs' : 'Valfri'}
@@ -98,10 +98,29 @@ export function UploadStep({ onFile, onSample, error, loading }: Props) {
                 </div>
               </li>
             ))}
+            <li>
+              <span className="tag">Valfri</span>
+              <div>
+                <strong>Kostnadsslag</strong>
+                <span>
+                  Budget och utfall för material, arbete, underentreprenörer och övrigt. Visar var avvikelsen uppstod. Utan totalkostnad räknas
+                  den fram ur kostnadsslagen.
+                </span>
+              </div>
+            </li>
           </ul>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => downloadText(TEMPLATE_FILE_NAME, TEMPLATE_CSV)}>
-            <Icon name="download" size={16} /> Ladda ner mall (CSV)
-          </button>
+          <div className="template-buttons">
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => downloadText(TEMPLATE_FILE_NAME, TEMPLATE_CSV)}>
+              <Icon name="download" size={16} /> Enkel mall (CSV)
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => downloadText(TEMPLATE_CATEGORIES_FILE_NAME, TEMPLATE_CATEGORIES_CSV)}
+            >
+              <Icon name="download" size={16} /> Mall med kostnadsslag
+            </button>
+          </div>
         </section>
 
         <section className="panel panel--quiet">

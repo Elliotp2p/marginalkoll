@@ -1,6 +1,32 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { readFileSync } from 'node:fs'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+const PLACEHOLDER_EMAIL = 'kontakt@marginalkoll.se'
+
+/**
+ * Varnar vid bygget så länge kontaktadressen är platshållaren, så att sidan
+ * inte publiceras med en adress som ingen läser.
+ */
+function contactEmailCheck(): Plugin {
+  return {
+    name: 'marginalkoll-contact-email',
+    apply: 'build',
+    configResolved(config) {
+      const env = loadEnv(config.mode, config.root, 'VITE_')
+      const source = readFileSync(new URL('./src/config.ts', import.meta.url), 'utf8')
+      const fallback = /DEFAULT_CONTACT_EMAIL = '([^']*)'/.exec(source)?.[1]
+      const email = env.VITE_CONTACT_EMAIL?.trim() || fallback
+      if (email === PLACEHOLDER_EMAIL) {
+        config.logger.warn(
+          `\n⚠  Kontaktadressen är fortfarande platshållaren ${PLACEHOLDER_EMAIL}.\n` +
+            '   Sätt VITE_CONTACT_EMAIL eller ändra DEFAULT_CONTACT_EMAIL i src/config.ts innan sidan publiceras.\n',
+        )
+      }
+    },
+  }
+}
 
 /**
  * Strikt Content-Security-Policy i produktionsbygget. Sidan laddar inga
@@ -34,7 +60,7 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), contentSecurityPolicy()],
+  plugins: [react(), contentSecurityPolicy(), contactEmailCheck()],
   build: {
     sourcemap: false,
   },

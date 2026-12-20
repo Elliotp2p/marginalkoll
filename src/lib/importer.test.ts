@@ -184,3 +184,52 @@ describe('manuella val', () => {
     expect(result.projects[0]).toMatchObject({ name: 'A', revenue: 100, budgetCost: 80, actualCost: 90 })
   })
 })
+
+describe('kostnadsslag', () => {
+  it('läser kostnadsslagen i exempelfilen utan anmärkningar', () => {
+    const { result } = importText(SAMPLE_CSV)
+    expect(result.stats.withWarnings).toBe(0)
+    const p = result.projects[1]
+    expect(p.categories.map((c) => c.key)).toEqual(['material', 'labor', 'subcontract', 'other'])
+    const sumBudget = p.categories.reduce((s, c) => s + c.budget, 0)
+    const sumActual = p.categories.reduce((s, c) => s + c.actual, 0)
+    expect(sumBudget).toBe(p.budgetCost)
+    expect(sumActual).toBe(p.actualCost)
+  })
+
+  it('räknar fram totalkostnaden när den saknas', () => {
+    const { result } = importText('Projekt;Intäkt;Budget material;Utfall material;Budget arbete;Utfall arbete\nA;1000;300;320;400;;\nB;500;;;;')
+    expect(result.projects).toHaveLength(1)
+    expect(result.projects[0]).toMatchObject({ budgetCost: 700, actualCost: 320 })
+    expect(result.projects[0].categories).toEqual([
+      { key: 'material', budget: 300, actual: 320 },
+      { key: 'labor', budget: 400, actual: 0 },
+    ])
+    expect(result.outcomes.find((o) => o.line === 3)?.messages.join(' ')).toMatch(/Inga kostnader/)
+  })
+
+  it('redovisar skillnad mot totalen som "Ej fördelat" och varnar', () => {
+    const { result } = importText('Projekt;Intäkt;Budgeterad kostnad;Faktisk kostnad;Budget material;Utfall material\nA;1000;800;900;500;500')
+    const p = result.projects[0]
+    expect(p.budgetCost).toBe(800)
+    expect(p.categories).toContainEqual({ key: 'unallocated', budget: 300, actual: 400 })
+    expect(result.issues.filter((i) => i.severity === 'warning' && /Ej fördelat/.test(i.message))).toHaveLength(2)
+  })
+
+  it('varnar inte för avrundningsdifferenser', () => {
+    const { result } = importText('Projekt;Intäkt;Budgeterad kostnad;Faktisk kostnad;Budget material;Utfall material;Budget arbete;Utfall arbete\nA;100000;80000;90000;40000;45000;39999,6;45000')
+    expect(result.stats.withWarnings).toBe(0)
+    expect(result.projects[0].categories.find((c) => c.key === 'unallocated')).toEqual({ key: 'unallocated', budget: 0.4, actual: 0 })
+  })
+
+  it('ogiltigt belopp i ett kostnadsslag ger fel på raden', () => {
+    const { result } = importText('Projekt;Intäkt;Budget UE;Utfall UE\nA;1000;abc;100')
+    expect(result.projects).toHaveLength(0)
+    expect(result.stats.invalid).toBe(1)
+  })
+
+  it('rader utan kostnadsslag får tom lista', () => {
+    const { result } = importText(`${HEADER}\nA;100;80;90;10;12`)
+    expect(result.projects[0].categories).toEqual([])
+  })
+})

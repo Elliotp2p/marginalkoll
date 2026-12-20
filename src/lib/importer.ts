@@ -7,12 +7,33 @@
  */
 
 import { decodeBytes, detectDelimiter, isEmptyRow, parseCsv, type CsvRow, type Delimiter, type TextEncodingName } from './csv'
-import { autoMap, detectHeaderRow, FIELD_BY_KEY, normalizeHeader, validateMapping, type ColumnMapping, type FieldKey } from './columns'
+import {
+  autoMap,
+  detectHeaderRow,
+  FIELD_BY_KEY,
+  mappedCategories,
+  normalizeHeader,
+  NUMERIC_FIELDS,
+  validateMapping,
+  type ColumnMapping,
+  type CostCategoryKey,
+  type FieldKey,
+} from './columns'
+import { formatKr } from './format'
 import { detectDecimalSeparator, parseNumber, type DecimalSeparator } from './numbers'
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_DATA_ROWS = 10_000
 export const ACCEPTED_EXTENSIONS = ['.csv', '.txt', '.tsv']
+
+/** Kostnadsslag, plus "Ej fördelat" för skillnad mot totalkostnaden. */
+export type CategoryKey = CostCategoryKey | 'unallocated'
+
+export interface CategoryAmount {
+  key: CategoryKey
+  budget: number
+  actual: number
+}
 
 export interface ProjectRow {
   /** Radnummer i källfilen. */
@@ -25,6 +46,8 @@ export interface ProjectRow {
   actualCost: number
   budgetHours: number | null
   actualHours: number | null
+  /** Kostnader per kostnadsslag. Tom lista om filen saknar kostnadsslag. */
+  categories: CategoryAmount[]
 }
 
 export type IssueSeverity = 'error' | 'warning' | 'info'
@@ -161,7 +184,7 @@ export function createDraft(
   }
 
   const numericSamples: string[] = []
-  for (const key of ['revenue', 'budgetCost', 'actualCost', 'budgetHours', 'actualHours'] as FieldKey[]) {
+  for (const key of NUMERIC_FIELDS) {
     const col = mapping[key]
     if (col === null) continue
     for (const r of dataRows.slice(0, 500)) {
@@ -189,6 +212,11 @@ function isSummaryName(name: string): boolean {
   return SUMMARY_NAMES.has(n) || /^(summa|totalt|total|delsumma)\b/.test(n)
 }
 
+/** Avrundar till hela ören. */
+function roundKr(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
 function cell(row: CsvRow, col: number | null): string {
   if (col === null) return ''
   return (row.cells[col] ?? '').trim()
@@ -213,6 +241,7 @@ export function buildProjects(draft: ImportDraft, mapping: ColumnMapping = draft
   }
 
   const headerWidth = draft.rows[draft.headerRowIndex]?.cells.length ?? 0
+  const categoryDefs = mappedCategories(mapping)
   const seen = new Map<string, number>()
 
   for (const row of draft.rows.slice(draft.headerRowIndex + 1)) {
@@ -270,8 +299,46 @@ export function buildProjects(draft: ImportDraft, mapping: ColumnMapping = draft
     }
 
     const revenue = readNumber('revenue', true)
-    const budgetCost = readNumber('budgetCost', true)
-    const actualCost = readNumber('actualCost', true)
+    const hasTotals = mapping.budgetCost !== null && mapping.actualCost !== null
+    let budgetCost = hasTotals ? readNumber('budgetCost', true) : null
+    let actualCost = hasTotals ? readNumber('actualCost', true) : null
+
+    // Kostnadsslag: tom cell = 0 kr, ogiltigt värde = fel.
+    const categories: CategoryAmount[] = []
+    let anyCategoryValue = false
+    for (const c of categoryDefs) {
+      const b = readNumber(c.budgetField, false)
+      const a = readNumber(c.actualField, false)
+      if (b !== null || a !== null) anyCategoryValue = true
+      if ((b ?? 0) < 0 || (a ?? 0) < 0) addWarning(`${c.label}: negativt belopp.`, (b ?? 0) < 0 ? c.budgetField : c.actualField)
+      categories.push({ key: c.key, budget: b ?? 0, actual: a ?? 0 })
+    }
+    if (categoryDefs.length > 0) {
+      const sumBudget = roundKr(categories.reduce((s, c) => s + c.budget, 0))
+      const sumActual = roundKr(categories.reduce((s, c) => s + c.actual, 0))
+      if (!hasTotals) {
+        if (!anyCategoryValue) addError('Inga kostnader angivna i kostnadsslagen.')
+        budgetCost = sumBudget
+        actualCost = sumActual
+      } else if (budgetCost !== null && actualCost !== null) {
+        const diffBudget = roundKr(budgetCost - sumBudget)
+        const diffActual = roundKr(actualCost - sumActual)
+        const tolerance = (total: number) => Math.max(1, Math.abs(total) * 0.005)
+        if (Math.abs(diffBudget) > tolerance(budgetCost)) {
+          addWarning(
+            `Kostnadsslagen summerar till ${formatKr(sumBudget)} men budgeterad kostnad är ${formatKr(budgetCost)}. Skillnaden visas som "Ej fördelat".`,
+            'budgetCost',
+          )
+        }
+        if (Math.abs(diffActual) > tolerance(actualCost)) {
+          addWarning(
+            `Kostnadsslagen summerar till ${formatKr(sumActual)} men faktisk kostnad är ${formatKr(actualCost)}. Skillnaden visas som "Ej fördelat".`,
+            'actualCost',
+          )
+        }
+        if (diffBudget !== 0 || diffActual !== 0) categories.push({ key: 'unallocated', budget: diffBudget, actual: diffActual })
+      }
+    }
     const hasHours = mapping.budgetHours !== null && mapping.actualHours !== null
     let budgetHours = hasHours ? readNumber('budgetHours', false) : null
     let actualHours = hasHours ? readNumber('actualHours', false) : null
@@ -325,6 +392,7 @@ export function buildProjects(draft: ImportDraft, mapping: ColumnMapping = draft
       actualCost,
       budgetHours,
       actualHours,
+      categories,
     }
     projects.push(project)
     stats.imported++

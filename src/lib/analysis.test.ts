@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyze, analyzeProject, companyResult, largestDeviations, largestOverruns } from './analysis'
+import { analyze, analyzeProject, companyResult, largestCategoryOverrun, largestDeviations, largestOverruns } from './analysis'
 import { buildProjects, createDraft, type ProjectRow } from './importer'
 import { buildObservations, buildRecommendations } from './insights'
 import { SAMPLE_CSV } from './sampleData'
@@ -15,6 +15,7 @@ function row(partial: Partial<ProjectRow>): ProjectRow {
     actualCost: 800,
     budgetHours: null,
     actualHours: null,
+    categories: [],
     ...partial,
   }
 }
@@ -168,5 +169,45 @@ describe('observationer och förbättringsområden', () => {
     const a = analyze([row({ name: 'Förlust', revenue: 100, budgetCost: 80, actualCost: 130 }), row({})])
     expect(buildObservations(a).find((o) => o.id === 'loss-projects')?.text).toContain('Förlust')
     expect(buildRecommendations(a).map((r) => r.id)).toContain('losses')
+  })
+})
+
+describe('kostnadsslag i analysen', () => {
+  const analysis = () => analyze(buildProjects(createDraft('x.csv', SAMPLE_CSV)).projects)
+
+  it('summerar exempelfilens kostnadsslag', () => {
+    const cats = analysis().totals.categories
+    expect(cats.map((c) => [c.key, c.budget, c.actual, c.deviation])).toEqual([
+      ['material', 3_755_100, 3_960_100, 205_000],
+      ['labor', 4_602_900, 4_995_000, 392_100],
+      ['subcontract', 2_208_600, 2_515_800, 307_200],
+      ['other', 930_400, 992_700, 62_300],
+    ])
+    const share = cats.find((c) => c.key === 'labor')?.shareOfOverrun ?? 0
+    expect(share).toBeCloseTo(392_100 / 966_600, 10)
+    expect(cats.reduce((s, c) => s + c.deviation, 0)).toBe(analysis().totals.costDeviation)
+  })
+
+  it('pekar ut arbete som största kostnadsslag i observationer och åtgärder', () => {
+    const a = analysis()
+    const obs = buildObservations(a).find((o) => o.id === 'category-driver')
+    expect(obs?.title).toMatch(/arbete/)
+    expect(buildRecommendations(a).map((r) => r.id)).toContain('category-labor')
+  })
+
+  it('ger inga kostnadsslag när filen saknar dem', () => {
+    const a = analyze([row({})])
+    expect(a.totals.categories).toEqual([])
+    expect(buildObservations(a).some((o) => o.id.startsWith('category'))).toBe(false)
+  })
+
+  it('största kostnadsslag per projekt', () => {
+    const p = row({ categories: [
+      { key: 'material', budget: 100, actual: 150 },
+      { key: 'labor', budget: 100, actual: 180 },
+      { key: 'other', budget: 100, actual: 90 },
+    ] })
+    expect(largestCategoryOverrun(p)).toEqual({ key: 'labor', label: 'Arbete', deviation: 80 })
+    expect(largestCategoryOverrun(row({}))).toBeNull()
   })
 })
